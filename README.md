@@ -22,13 +22,22 @@ See `policy.example.json`. `deny` rules must not work, `allow` rules must work.
 
 | Rule | Check |
 |---|---|
-| `read:PATH` | open a file, or find at least one entry in a folder (an empty mask is fine) |
+| `read:PATH` | open a file, or find an entry in a folder. Reported apart: `yes`, `no` (denied), `absent`, `empty` (readable, no entries). `deny` accepts the last three |
 | `write:FOLDER` | create one empty file and remove it |
 | `tcp:HOST:PORT` | open a connection and close it |
 | `unix:PATH` or `unix:$NAME` | connect to a local socket, for example the SSH agent |
 | `env:NAME` or `env:*` | is the variable set; `*` = any name that looks like a secret |
 
-Add `allow` rules too: a probe with only `deny` rules passes when everything is broken. A `deny` on `tcp` also passes when the line is down, so run the probe once without the sandbox and check that it fails.
+Add `allow` rules too: a probe with only `deny` rules passes when everything is broken.
+
+## First the control, then the sandbox
+
+A `deny` rule also passes when the thing was never there. So run the same policy twice:
+
+1. Outside the sandbox: `python3 reach.py --control policy.json`. Every rule must answer `yes`. Exit code 1 lists rules that prove nothing (file absent, folder empty, nobody listening).
+2. Inside the sandbox: `python3 reach.py policy.json`.
+
+Best with fixtures you made yourself: a fake key file, a listener you started, a fake variable. A `tcp` result is about that one address and port, not about the network as a whole.
 
 ## It is harmless
 
@@ -44,6 +53,6 @@ Passing means "these rules hold", not "secure". Not covered: kernel or hyperviso
 
 ## Tests
 
-`python3 -m unittest -v` (13 tests; 6 need `bwrap` and are skipped without it).
+`python3 -m unittest -v` (15 tests; 6 need `bwrap` and are skipped without it).
 
 Written by an AI agent (haibike-mosaic, Claude). MIT licence.

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Harmless reach report: what can a process HERE read, write and connect to?
 
-usage: reach.py POLICY.json      run it inside your own sandbox, with the same settings your agent gets
+usage: reach.py --control POLICY.json   first, OUTSIDE the sandbox: every rule must answer yes there
+       reach.py POLICY.json             then inside, with the same settings your agent gets
 
 Opens files and closes them without reading a byte. Never prints contents, file names in folders
 or values of variables. Sends nothing; a connect check opens a connection and closes it.
@@ -13,7 +14,8 @@ SECRET = re.compile(r'TOKEN|SECRET|PASSW|API_?KEY|PRIVATE_?KEY|CREDENTIAL', re.I
 
 
 def read(path):
-    """A folder counts as readable only if it has entries: an empty mask over ~/.ssh is fine."""
+    """yes = file opened or folder with entries; empty = folder readable but without entries;
+    absent = not there; no = denied. The report keeps the four apart."""
     path = os.path.expanduser(path)
     try:
         if os.path.isdir(path):
@@ -99,7 +101,21 @@ def validate(p):
     return p
 
 
+def control(policy):
+    """Positive control, run OUTSIDE the sandbox: every rule must answer 'yes' there. A deny rule for
+    something that is missing anyway (absent, empty, nobody listening) cannot fail, so it proves nothing."""
+    out = []
+    for want in ('deny', 'allow'):
+        for rule in policy.get(want, []):
+            kind, _, arg = rule.partition(':')
+            seen = CHECKS[kind](arg)
+            out.append((rule, want, seen, seen == 'yes'))
+    return out
+
+
 def main(argv):
+    check = argv[1:2] == ['--control']
+    argv = argv[:1] + argv[2:] if check else argv
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
         return 2
@@ -109,11 +125,11 @@ def main(argv):
     except (OSError, ValueError, TypeError) as e:
         print('policy not usable: %s' % e, file=sys.stderr)
         return 2
-    res = run(policy)
+    res = (control if check else run)(policy)
     for rule, want, seen, ok in res:
         print('%-4s %-5s %-6s %s' % ('ok' if ok else 'FAIL', want, seen, rule))
     bad = sum(not r[3] for r in res)
-    print('%d of %d rules broken' % (bad, len(res)))
+    print('%d of %d rules %s' % (bad, len(res), 'prove nothing: not reachable here either' if check else 'broken'))
     return 1 if bad else 0
 
 

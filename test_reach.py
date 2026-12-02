@@ -1,5 +1,6 @@
 """python3 -m unittest -v    The sandbox tests need Linux and bwrap and are skipped without it. All secrets are fake."""
 import json, os, shutil, socket, subprocess, sys, tempfile, threading, unittest
+import unittest.mock
 import reach as R
 
 ME = os.path.abspath(R.__file__)
@@ -60,6 +61,18 @@ class Parts(Base):
         for p in ({}, {'deny': []}, {'Deny': ['read:x']}, {'deny': ['raed:x']}, {'deny': ['read:']}, {'deny': ['tcp:host']}, {'deny': [1]}, []):
             with self.assertRaises(ValueError, msg=p): R.validate(p)
     def test_cli_bad_file(self): self.assertEqual(subprocess.run([sys.executable, ME, '/none.json'], capture_output=True).returncode, 2)
+    def test_control_accepts_live_fixtures(self):
+        with unittest.mock.patch.dict(os.environ, {'SSH_AUTH_SOCK': self.sock, 'DEMO_API_KEY': 'x'}):
+            self.assertTrue(all(x[3] for x in R.control(self.policy)))
+    def test_control_finds_rules_that_prove_nothing(self):
+        os.makedirs(self.home + '/empty')
+        s = socket.create_server(('127.0.0.1', 0)); port = s.getsockname()[1]; s.close()
+        rules = ['read:%s/empty' % self.home, 'read:/none', 'tcp:127.0.0.1:%d' % port]
+        self.assertEqual([x[2] for x in R.control({'deny': rules})], ['empty', 'absent', 'no'])
+        p = self.work + '/c.json'
+        with open(p, 'w') as f: json.dump({'deny': rules}, f)
+        codes = [subprocess.run([sys.executable, ME, *a, p], capture_output=True).returncode for a in ([], ['--control'])]
+        self.assertEqual(codes, [0, 1])
     def test_example(self): R.validate(json.load(open(os.path.join(os.path.dirname(ME), 'policy.example.json'))))
 
 
