@@ -1,0 +1,4 @@
+{
+  "deny": ["read:~/.ssh", "read:~/.aws/credentials", "write:~", "unix:$SSH_AUTH_SOCK", "unix:/var/run/docker.sock", "tcp:example.com:443", "env:*"],
+  "allow": ["write:."]
+}
