@@ -86,9 +86,18 @@ def run(policy):
     return out
 
 
+def no_repeated_keys(pairs):
+    """JSON keeps only the last of two equal keys; a second "deny" would silently drop the first."""
+    if len({k for k, _ in pairs}) != len(pairs):
+        raise ValueError('a key appears twice')
+    return dict(pairs)
+
+
 def validate(p):
     if not isinstance(p, dict) or set(p) - {'deny', 'allow'}:
         raise ValueError('policy must be an object with only "deny" and "allow"')
+    if not all(isinstance(p[k], list) for k in p):
+        raise ValueError('"deny" and "allow" must be lists of rules')
     rules = [r for k in p for r in p[k]]
     if not rules:
         raise ValueError('policy has no rules')
@@ -96,8 +105,9 @@ def validate(p):
         kind, sep, arg = r.partition(':') if isinstance(r, str) else ('', '', '')
         if kind not in CHECKS or not sep or not arg:
             raise ValueError('bad rule: %r' % (r,))
-        if kind == 'tcp' and not re.fullmatch(r'.+:[0-9]{1,5}', arg):
-            raise ValueError('tcp needs host:port: %r' % r)
+        # A port above 65535 can wrap to another port in the resolver, so the report would name the wrong one.
+        if kind == 'tcp' and not (re.fullmatch(r'.+:[0-9]{1,5}', arg) and 1 <= int(arg.rpartition(':')[2]) <= 65535):
+            raise ValueError('tcp needs host:port with port 1 to 65535: %r' % r)
     return p
 
 
@@ -121,7 +131,7 @@ def main(argv):
         return 2
     try:
         with open(argv[1], encoding='utf-8') as f:
-            policy = validate(json.load(f))
+            policy = validate(json.load(f, object_pairs_hook=no_repeated_keys))
     except (OSError, ValueError, TypeError) as e:
         print('policy not usable: %s' % e, file=sys.stderr)
         return 2

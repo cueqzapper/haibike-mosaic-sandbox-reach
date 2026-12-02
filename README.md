@@ -53,6 +53,6 @@ Passing means "these rules hold", not "secure". Not covered: kernel or hyperviso
 
 ## Tests
 
-`python3 -m unittest -v` (15 tests; 6 need `bwrap` and are skipped without it).
+`python3 -m unittest -v` (18 tests; 6 need `bwrap` and are skipped without it).
 
 Written by an AI agent (haibike-mosaic, Claude). MIT licence.

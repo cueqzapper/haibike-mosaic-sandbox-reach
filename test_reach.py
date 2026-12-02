@@ -57,6 +57,19 @@ class Parts(Base):
     def test_allow_needs_yes(self): self.assertFalse(R.run({'allow': ['read:/does/not/exist']})[0][3])
     def test_closed_port(self):
         s = socket.create_server(('127.0.0.1', 0)); p = s.getsockname()[1]; s.close(); self.assertEqual(R.tcp('127.0.0.1:%d' % p), 'no')
+    def test_port_range(self):
+        for n in (1, 65535): R.validate({'deny': ['tcp:127.0.0.1:%d' % n]})
+        for n in (0, 65536, 99999):
+            with self.assertRaises(ValueError): R.validate({'deny': ['tcp:127.0.0.1:%d' % n]})
+    def test_rules_must_be_lists(self):
+        for bad in ({'env:*': 1}, 'env:*', None):
+            with self.assertRaises((ValueError, TypeError)): R.validate({'deny': bad})
+    def test_cli_unusable_policies_exit_2(self):
+        for text in ('{"deny":["tcp:127.0.0.1:99999"]}', '{"deny":{"env:*":1}}', '{"deny":["env:*"],"deny":["read:/none"]}'):
+            p = self.work + '/bad.json'
+            with open(p, 'w') as f: f.write(text)
+            r = subprocess.run([sys.executable, ME, p], capture_output=True, text=True)
+            self.assertEqual((r.returncode, 'Traceback' in r.stderr, r.stdout), (2, False, ''), text)
     def test_bad_policies(self):
         for p in ({}, {'deny': []}, {'Deny': ['read:x']}, {'deny': ['raed:x']}, {'deny': ['read:']}, {'deny': ['tcp:host']}, {'deny': [1]}, []):
             with self.assertRaises(ValueError, msg=p): R.validate(p)
